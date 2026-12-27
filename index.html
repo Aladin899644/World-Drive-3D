@@ -61,6 +61,7 @@
   </section>
   <div class="status"><b>● LIVE MAP</b> &nbsp; Bangladesh &nbsp;|&nbsp; Map data © OpenStreetMap</div>
   <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script>
     const BANGLADESH = { center: [90.4125, 23.8103], zoom: 7.1, pitch: 35, bearing: 0 };
     // Approximate Bangladesh-only map bounds (west, south, east, north); not a legal border dataset.
@@ -80,6 +81,78 @@
     map.addControl(new maplibregl.NavigationControl({visualizePitch:true}), 'bottom-right');
     map.addControl(new maplibregl.ScaleControl({unit:'metric'}), 'bottom-right');
     let is3D = true;
+
+    // A real 3D vehicle mesh rendered in MapLibre's 3D scene (first playable prototype).
+    let threeCarLayer = null;
+    function buildThreeCarLayer() {
+      const THREE = window.THREE;
+      const scene = new THREE.Scene();
+      const carGroup = new THREE.Group();
+      scene.add(carGroup);
+      const paint = new THREE.MeshStandardMaterial({color:0xcbd5e1,metalness:0.72,roughness:0.28});
+      const glass = new THREE.MeshStandardMaterial({color:0x12334b,metalness:0.35,roughness:0.18});
+      const rubber = new THREE.MeshStandardMaterial({color:0x101820,roughness:0.92});
+      const alloy = new THREE.MeshStandardMaterial({color:0xdbe4ec,metalness:0.8,roughness:0.22});
+      const lamp = new THREE.MeshStandardMaterial({color:0xfff4c2,emissive:0x665522});
+      const red = new THREE.MeshStandardMaterial({color:0xb91c1c,emissive:0x330000});
+      function box(w,h,d,mat,x,y,z, bevel=0) {
+        const geo = new THREE.BoxGeometry(w,h,d);
+        const mesh = new THREE.Mesh(geo,mat);
+        mesh.position.set(x,y,z);
+        carGroup.add(mesh);
+        return mesh;
+      }
+      // Car length axis is local +X; car front points toward +X.
+      box(4.35,0.72,1.82,paint,0,0.68,0);
+      box(2.35,0.72,1.55,glass,-0.12,1.27,0);
+      box(0.18,0.13,1.45,paint,1.95,0.94,0);
+      box(0.18,0.13,1.45,paint,-2.05,0.94,0);
+      box(0.12,0.2,0.46,lamp,2.13,0.68,-0.55);
+      box(0.12,0.2,0.46,lamp,2.13,0.68,0.55);
+      box(0.12,0.2,0.42,red,-2.16,0.68,-0.57);
+      box(0.12,0.2,0.42,red,-2.16,0.68,0.57);
+      // Front/rear glass and simple side windows.
+      box(0.08,0.48,1.35,glass,1.12,1.28,0);
+      box(0.08,0.48,1.35,glass,-1.28,1.28,0);
+      for (const x of [-1.25,1.25]) for (const z of [-0.96,0.96]) {
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.39,0.39,0.24,20),rubber);
+        tire.rotation.x = Math.PI/2; tire.position.set(x,0.42,z); carGroup.add(tire);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,0.255,16),alloy);
+        hub.rotation.x = Math.PI/2; hub.position.set(x,0.42,z); carGroup.add(hub);
+      }
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(5.3,2.5),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.22}));
+      shadow.rotation.x=-Math.PI/2; shadow.position.y=0.04; carGroup.add(shadow);
+      const ambient = new THREE.AmbientLight(0xffffff,1.5); scene.add(ambient);
+      const sun = new THREE.DirectionalLight(0xffffff,2.1); sun.position.set(-3,8,5); scene.add(sun);
+      const camera = new THREE.Camera();
+      const layer = {
+        id:'world-drive-three-car',
+        type:'custom',
+        renderingMode:'3d',
+        onAdd(mapInstance, gl) {
+          this.map = mapInstance;
+          this.renderer = new THREE.WebGLRenderer({canvas:mapInstance.getCanvas(),context:gl,antialias:true});
+          this.renderer.autoClear = false;
+          this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+          this.scene = scene; this.camera = camera; this.carGroup = carGroup;
+        },
+        render(gl, matrix) {
+          const mc = maplibregl.MercatorCoordinate.fromLngLat([car.lng,car.lat],0);
+          const s = mc.meterInMercatorCoordinateUnits();
+          const model = new THREE.Matrix4()
+            .makeTranslation(mc.x,mc.y,mc.z)
+            .scale(new THREE.Vector3(s,-s,s))
+            .multiply(new THREE.Matrix4().makeRotationX(Math.PI/2));
+          carGroup.rotation.set(0,0,-car.heading*Math.PI/180);
+          camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(model);
+          this.renderer.resetState();
+          this.renderer.render(scene,camera);
+          this.map.triggerRepaint();
+        }
+      };
+      return layer;
+    }
+
     map.on('load', () => {
       // Add 3D building extrusion above the base map where OpenStreetMap building data exists.
       const style = map.getStyle();
@@ -100,7 +173,10 @@
           }
         }, buildingLayer.id);
       }
-      document.querySelector('.status').innerHTML = '<b>● MAP READY</b> &nbsp; Bangladesh &nbsp;|&nbsp; OpenStreetMap data';
+      threeCarLayer = buildThreeCarLayer();
+      map.addLayer(threeCarLayer);
+      carMarker.remove();
+      document.querySelector('.status').innerHTML = '<b>● MAP READY</b> &nbsp; Bangladesh &nbsp;|&nbsp; 3D car prototype';
     });
 
     // Simple drivable car prototype: the car marker follows real map coordinates.
@@ -124,7 +200,8 @@
     setHold('leftBtn','left'); setHold('rightBtn','right');
     document.getElementById('resetCar').onclick = () => {
       car={lng:BANGLADESH.center[0],lat:BANGLADESH.center[1],heading:0,speed:0};
-      carMarker.setLngLat([car.lng,car.lat]); carMarker.setRotation(car.heading);
+      if (carMarker) { carMarker.setLngLat([car.lng,car.lat]); carMarker.setRotation(car.heading); }
+      if (threeCarLayer) map.triggerRepaint();
       map.flyTo({center:[car.lng,car.lat],zoom:17,pitch:65,bearing:0,duration:900});
     };
     document.getElementById('cameraBtn').onclick = () => {cameraFollow=!cameraFollow;};
@@ -151,7 +228,8 @@
       // Keep the playable car inside the Dhaka-only area.
       if (isInsideBangladesh([nextLng, nextLat])) { car.lat = nextLat; car.lng = nextLng; }
       else { car.speed = 0; }
-      carMarker.setLngLat([car.lng,car.lat]).setRotation(car.heading);
+      if (carMarker) carMarker.setLngLat([car.lng,car.lat]).setRotation(car.heading);
+      if (threeCarLayer) map.triggerRepaint();
       speedDisplay.innerHTML=Math.round(car.speed)+' <small>km/h</small>';
       if(cameraFollow && map.isStyleLoaded()) map.jumpTo({center:[car.lng,car.lat],bearing:-car.heading,pitch:65});
       requestAnimationFrame(driveFrame);
