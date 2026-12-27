@@ -52,7 +52,7 @@
   </aside>
 
   <section class="drive-panel" aria-label="গাড়ি চালানোর কন্ট্রোল">
-    <div class="drive-head"><span>🚗 DRIVE CONTROLS</span><span id="speed">0 <small>km/h</small></span></div>
+    <div class="drive-head"><span>🚙 TOYOTA COROLLA • DRIVE</span><span id="speed">0 <small>km/h</small></span></div>
     <div class="drive-controls">
       <button id="leftBtn">↶ বামে</button><button id="gasBtn" class="gas">▲ গতি</button><button id="rightBtn">ডানে ↷</button>
       <button id="resetCar">↺ গাড়ি রিসেট</button><button id="brakeBtn" class="brake">▼ ব্রেক</button><button id="cameraBtn">ক্যামেরা</button>
@@ -102,17 +102,17 @@
     // Simple drivable car prototype: the car marker follows real map coordinates.
     const carElement = document.createElement('div');
     carElement.className = 'car-marker';
-    carElement.innerHTML = '<svg viewBox="0 0 40 68" aria-label="নীল গাড়ি"><path d="M10 13 Q11 5 20 5 Q29 5 30 13 L35 48 Q36 58 29 61 L11 61 Q4 58 5 48 Z" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="2"/><path d="M12 17 Q20 11 28 17 L30 31 L10 31 Z" fill="#082f49" stroke="#7dd3fc" stroke-width="1.5"/><path d="M10 37 L30 37 L29 49 Q20 54 11 49 Z" fill="#075985"/><path d="M8 17 L4 21 L5 29 L10 27 M32 17 L36 21 L35 29 L30 27" fill="#111827"/><path d="M12 8 L17 7 L16 11 L11 12 M23 7 L28 8 L29 12 L24 11" fill="#fef08a"/></svg>';
+    carElement.innerHTML = '<svg viewBox="0 0 64 112" role="img" aria-label="Toyota Corolla style car"><defs><linearGradient id="toyotaBody" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#f8fafc"/><stop offset=".28" stop-color="#94a3b8"/><stop offset=".58" stop-color="#e2e8f0"/><stop offset="1" stop-color="#64748b"/></linearGradient><linearGradient id="toyotaGlass" x1="0" x2="1"><stop stop-color="#0f2940"/><stop offset=".5" stop-color="#38bdf8"/><stop offset="1" stop-color="#082f49"/></linearGradient></defs><ellipse cx="32" cy="57" rx="27" ry="51" fill="#000" opacity=".38"/><rect x="4" y="25" width="7" height="22" rx="3" fill="#020617"/><rect x="53" y="25" width="7" height="22" rx="3" fill="#020617"/><rect x="4" y="67" width="7" height="22" rx="3" fill="#020617"/><rect x="53" y="67" width="7" height="22" rx="3" fill="#020617"/><path d="M17 8 Q32 2 47 8 L54 25 L58 42 L57 88 Q55 102 45 105 L19 105 Q9 102 7 88 L6 42 L10 25Z" fill="url(#toyotaBody)" stroke="#f8fafc" stroke-width="1.5"/><path d="M15 20 Q32 12 49 20 L51 39 L13 39Z" fill="url(#toyotaGlass)" stroke="#cbd5e1" stroke-width="1.4"/><path d="M13 43 L51 43 L50 65 L14 65Z" fill="#334155" stroke="#e2e8f0" stroke-width="1"/><path d="M14 69 L50 69 L48 88 Q32 96 16 88Z" fill="url(#toyotaGlass)" stroke="#cbd5e1" stroke-width="1.2"/><path d="M9 13 L17 8 L22 11 L18 18 L11 20Z M55 13 L47 8 L42 11 L46 18 L53 20Z" fill="#fef9c3" stroke="#fff" stroke-width="1"/><path d="M12 94 L23 97 L22 101 L13 99Z M52 94 L41 97 L42 101 L51 99Z" fill="#ef4444"/><path d="M25 7 L39 7" stroke="#475569" stroke-width="2" stroke-linecap="round"/><circle cx="32" cy="56" r="5" fill="#e2e8f0" stroke="#64748b"/><path d="M28 56h8 M32 52v8" stroke="#475569" stroke-width="1"/><path d="M15 40h34 M15 66h34" stroke="#64748b" stroke-width="1" opacity=".8"/></svg>';
     let car = {lng:DHAKA.center[0],lat:DHAKA.center[1],heading:0,speed:0};
-    let throttle = false, braking = false, left = false, right = false, cameraFollow = true;
+    const driveInput = {throttle:false, braking:false, left:false, right:false}; let cameraFollow = true;
     const carMarker = new maplibregl.Marker({element:carElement,anchor:'center',rotationAlignment:'map'})
       .setLngLat([car.lng,car.lat]).addTo(map);
     const speedDisplay = document.getElementById('speed');
     const keys = new Set();
     function setHold(id, prop) {
       const el = document.getElementById(id);
-      const on = e => {e.preventDefault(); window[prop]=true;};
-      const off = e => {e.preventDefault(); window[prop]=false;};
+      const on = e => {e.preventDefault(); driveInput[prop]=true;};
+      const off = e => {e.preventDefault(); driveInput[prop]=false;};
       el.addEventListener('pointerdown',on);
       ['pointerup','pointerleave','pointercancel'].forEach(evt=>el.addEventListener(evt,off));
     }
@@ -126,14 +126,14 @@
     document.getElementById('cameraBtn').onclick = () => {cameraFollow=!cameraFollow;};
     window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys.add(k);});
     window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-    window.addEventListener('blur',()=>{keys.clear();throttle=braking=left=right=false;});
+    window.addEventListener('blur',()=>{keys.clear();Object.keys(driveInput).forEach(k=>driveInput[k]=false);});
     let previousFrame=performance.now();
     function driveFrame(now){
       const dt=Math.min((now-previousFrame)/1000,0.05); previousFrame=now;
-      const go=throttle||keys.has('w')||keys.has('arrowup');
-      const stop=braking||keys.has('s')||keys.has('arrowdown');
-      const steerL=left||keys.has('a')||keys.has('arrowleft');
-      const steerR=right||keys.has('d')||keys.has('arrowright');
+      const go=driveInput.throttle||keys.has('w')||keys.has('arrowup');
+      const stop=driveInput.braking||keys.has('s')||keys.has('arrowdown');
+      const steerL=driveInput.left||keys.has('a')||keys.has('arrowleft');
+      const steerR=driveInput.right||keys.has('d')||keys.has('arrowright');
       if(go) car.speed=Math.min(95,car.speed+28*dt);
       else car.speed=Math.max(0,car.speed-7*dt);
       if(stop) car.speed=Math.max(0,car.speed-65*dt);
