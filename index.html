@@ -22,6 +22,17 @@
     .status b{color:#34d399}.maplibregl-ctrl-group{background:#0d1b2b!important;border:1px solid var(--line)!important}.maplibregl-ctrl button{filter:invert(1)}
     .maplibregl-ctrl-attrib{background:#07111fcc!important;color:#aab!important}
     .maplibregl-ctrl-attrib a{color:#aab!important}
+
+    .drive-panel{position:absolute;z-index:6;right:16px;bottom:18px;width:270px;padding:14px;border-radius:16px;background:rgba(7,17,31,.94);border:1px solid var(--line);backdrop-filter:blur(14px);box-shadow:0 12px 40px #0006}
+    .drive-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;font-weight:700}
+    #speed{font-size:22px;color:#34d399;font-weight:800;font-variant-numeric:tabular-nums}
+    .drive-controls{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+    .drive-controls button{border:1px solid var(--line);background:#12263a;color:#eef6ff;border-radius:11px;padding:13px 5px;font-size:12px;font-weight:700;touch-action:none;user-select:none}
+    .drive-controls button:active{background:#087f5b;border-color:#34d399}
+    .drive-controls .gas{background:#075e46}.drive-controls .brake{background:#713b24}
+    .car-marker{width:34px;height:58px;transform-origin:center;filter:drop-shadow(0 5px 5px #0009);pointer-events:none}
+    .car-marker svg{width:100%;height:100%;overflow:visible}
+    @media(max-width:700px){.drive-panel{right:10px;bottom:10px;width:220px;padding:10px}.drive-controls button{padding:12px 3px;font-size:11px}.panel{max-height:38vh;overflow:auto}}
     @media(max-width:700px){.topbar{top:10px;left:10px;right:10px;flex-wrap:wrap}.brand{min-width:0;flex:1}.actions{margin-left:0}.searchbox{order:3;max-width:none;flex-basis:100%}.panel{top:132px;left:10px;width:210px;padding:12px}.status{left:10px;bottom:10px}.actions button{padding:8px;font-size:11px}}
   </style>
 </head>
@@ -39,6 +50,15 @@
     <div class="row"><button id="resetBtn">ঢাকায় ফিরে যান</button></div>
     <p style="margin-top:12px">পরবর্তী ধাপ: গাড়ির মডেল, ড্রাইভিং কন্ট্রোল ও collision physics।</p>
   </aside>
+
+  <section class="drive-panel" aria-label="গাড়ি চালানোর কন্ট্রোল">
+    <div class="drive-head"><span>🚗 DRIVE CONTROLS</span><span id="speed">0 <small>km/h</small></span></div>
+    <div class="drive-controls">
+      <button id="leftBtn">↶ বামে</button><button id="gasBtn" class="gas">▲ গতি</button><button id="rightBtn">ডানে ↷</button>
+      <button id="resetCar">↺ গাড়ি রিসেট</button><button id="brakeBtn" class="brake">▼ ব্রেক</button><button id="cameraBtn">ক্যামেরা</button>
+    </div>
+    <p style="margin:9px 0 0;color:var(--muted);font-size:11px">কিবোর্ড: W / ↑ গতি, S / ↓ ব্রেক, A / ← বামে, D / → ডানে</p>
+  </section>
   <div class="status"><b>● LIVE MAP</b> &nbsp; Dhaka, Bangladesh &nbsp;|&nbsp; Map data © OpenStreetMap</div>
   <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
   <script>
@@ -78,6 +98,59 @@
       }
       document.querySelector('.status').innerHTML = '<b>● MAP READY</b> &nbsp; Dhaka, Bangladesh &nbsp;|&nbsp; OpenStreetMap data';
     });
+
+    // Simple drivable car prototype: the car marker follows real map coordinates.
+    const carElement = document.createElement('div');
+    carElement.className = 'car-marker';
+    carElement.innerHTML = '<svg viewBox="0 0 40 68" aria-label="নীল গাড়ি"><path d="M10 13 Q11 5 20 5 Q29 5 30 13 L35 48 Q36 58 29 61 L11 61 Q4 58 5 48 Z" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="2"/><path d="M12 17 Q20 11 28 17 L30 31 L10 31 Z" fill="#082f49" stroke="#7dd3fc" stroke-width="1.5"/><path d="M10 37 L30 37 L29 49 Q20 54 11 49 Z" fill="#075985"/><path d="M8 17 L4 21 L5 29 L10 27 M32 17 L36 21 L35 29 L30 27" fill="#111827"/><path d="M12 8 L17 7 L16 11 L11 12 M23 7 L28 8 L29 12 L24 11" fill="#fef08a"/></svg>';
+    let car = {lng:DHAKA.center[0],lat:DHAKA.center[1],heading:0,speed:0};
+    let throttle = false, braking = false, left = false, right = false, cameraFollow = true;
+    const carMarker = new maplibregl.Marker({element:carElement,anchor:'center',rotationAlignment:'map'})
+      .setLngLat([car.lng,car.lat]).addTo(map);
+    const speedDisplay = document.getElementById('speed');
+    const keys = new Set();
+    function setHold(id, prop) {
+      const el = document.getElementById(id);
+      const on = e => {e.preventDefault(); window[prop]=true;};
+      const off = e => {e.preventDefault(); window[prop]=false;};
+      el.addEventListener('pointerdown',on);
+      ['pointerup','pointerleave','pointercancel'].forEach(evt=>el.addEventListener(evt,off));
+    }
+    setHold('gasBtn','throttle'); setHold('brakeBtn','braking');
+    setHold('leftBtn','left'); setHold('rightBtn','right');
+    document.getElementById('resetCar').onclick = () => {
+      car={lng:DHAKA.center[0],lat:DHAKA.center[1],heading:0,speed:0};
+      carMarker.setLngLat([car.lng,car.lat]); carMarker.setRotation(car.heading);
+      map.flyTo({center:[car.lng,car.lat],zoom:17,pitch:65,bearing:0,duration:900});
+    };
+    document.getElementById('cameraBtn').onclick = () => {cameraFollow=!cameraFollow;};
+    window.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys.add(k);});
+    window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+    window.addEventListener('blur',()=>{keys.clear();throttle=braking=left=right=false;});
+    let previousFrame=performance.now();
+    function driveFrame(now){
+      const dt=Math.min((now-previousFrame)/1000,0.05); previousFrame=now;
+      const go=throttle||keys.has('w')||keys.has('arrowup');
+      const stop=braking||keys.has('s')||keys.has('arrowdown');
+      const steerL=left||keys.has('a')||keys.has('arrowleft');
+      const steerR=right||keys.has('d')||keys.has('arrowright');
+      if(go) car.speed=Math.min(95,car.speed+28*dt);
+      else car.speed=Math.max(0,car.speed-7*dt);
+      if(stop) car.speed=Math.max(0,car.speed-65*dt);
+      const direction=(steerR?1:0)-(steerL?1:0);
+      if(car.speed>1) car.heading=(car.heading+direction*95*dt*(car.speed/45))%360;
+      const distance=car.speed/3.6*dt;
+      const rad=car.heading*Math.PI/180;
+      const north=distance*Math.cos(rad), east=distance*Math.sin(rad);
+      car.lat += north/111320;
+      car.lng += east/(111320*Math.cos(car.lat*Math.PI/180));
+      carMarker.setLngLat([car.lng,car.lat]).setRotation(car.heading);
+      speedDisplay.innerHTML=Math.round(car.speed)+' <small>km/h</small>';
+      if(cameraFollow && map.isStyleLoaded()) map.jumpTo({center:[car.lng,car.lat],bearing:-car.heading,pitch:65});
+      requestAnimationFrame(driveFrame);
+    }
+    requestAnimationFrame(driveFrame);
+
     map.on('error', e => console.warn('Map loading notice:', e.error || e));
     document.getElementById('zoomIn').onclick = () => map.zoomTo(map.getZoom()+1,{duration:350});
     document.getElementById('zoomOut').onclick = () => map.zoomTo(map.getZoom()-1,{duration:350});
