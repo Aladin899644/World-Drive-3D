@@ -59,7 +59,7 @@
       <button id="handbrakeBtn" class="brake">⛔ হ্যান্ডব্রেক</button><button id="nitroBtn" class="gas">⚡ NITRO</button><button id="driveModeBtn">SPORT</button>
     </div>
     <div style="display:flex;justify-content:space-between;margin-top:9px;font-size:11px;color:var(--muted)"><span id="gear">GEAR 1</span><span id="driftStatus">READY TO DRIVE</span></div>
-    <p style="margin:7px 0 0;color:var(--muted);font-size:11px">কিবোর্ড: W/↑ গতি, S/↓ ব্রেক, A/D বাঁক, Space হ্যান্ডব্রেক, Shift নাইট্রো</p>
+    <p style="margin:7px 0 0;color:var(--muted);font-size:11px">কিবোর্ড: W/↑ সামনে, S/↓ ব্রেক/রিভার্স, A/D বাঁক, Space হ্যান্ডব্রেক, Shift নাইট্রো</p>
   </section>
   <div class="status"><b>● LIVE MAP</b> &nbsp; Bangladesh &nbsp;|&nbsp; Map data © OpenStreetMap</div>
   <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
@@ -85,7 +85,7 @@
     let is3D = true;
 
     // A real 3D vehicle mesh rendered in MapLibre's 3D scene (first playable prototype).
-    let threeCarLayer = null;
+    let threeCarLayer = null;\n    let spinningWheels = [];
     function buildThreeCarLayer() {
       const THREE = window.THREE;
       const scene = new THREE.Scene();
@@ -118,7 +118,7 @@
       box(0.08,0.48,1.35,glass,-1.28,1.28,0);
       for (const x of [-1.25,1.25]) for (const z of [-0.96,0.96]) {
         const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.39,0.39,0.24,20),rubber);
-        tire.rotation.x = Math.PI/2; tire.position.set(x,0.42,z); carGroup.add(tire);
+        tire.rotation.x = Math.PI/2; tire.position.set(x,0.42,z); carGroup.add(tire); spinningWheels.push(tire);
         const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,0.255,16),alloy);
         hub.rotation.x = Math.PI/2; hub.position.set(x,0.42,z); carGroup.add(hub);
       }
@@ -185,7 +185,7 @@
     carElement.className = 'car-marker';
     carElement.innerHTML = '<svg viewBox="0 0 64 112" role="img" aria-label="Toyota Corolla style car"><defs><linearGradient id="toyotaBody" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#f8fafc"/><stop offset=".28" stop-color="#94a3b8"/><stop offset=".58" stop-color="#e2e8f0"/><stop offset="1" stop-color="#64748b"/></linearGradient><linearGradient id="toyotaGlass" x1="0" x2="1"><stop stop-color="#0f2940"/><stop offset=".5" stop-color="#38bdf8"/><stop offset="1" stop-color="#082f49"/></linearGradient></defs><ellipse cx="32" cy="57" rx="27" ry="51" fill="#000" opacity=".38"/><rect x="4" y="25" width="7" height="22" rx="3" fill="#020617"/><rect x="53" y="25" width="7" height="22" rx="3" fill="#020617"/><rect x="4" y="67" width="7" height="22" rx="3" fill="#020617"/><rect x="53" y="67" width="7" height="22" rx="3" fill="#020617"/><path d="M17 8 Q32 2 47 8 L54 25 L58 42 L57 88 Q55 102 45 105 L19 105 Q9 102 7 88 L6 42 L10 25Z" fill="url(#toyotaBody)" stroke="#f8fafc" stroke-width="1.5"/><path d="M15 20 Q32 12 49 20 L51 39 L13 39Z" fill="url(#toyotaGlass)" stroke="#cbd5e1" stroke-width="1.4"/><path d="M13 43 L51 43 L50 65 L14 65Z" fill="#334155" stroke="#e2e8f0" stroke-width="1"/><path d="M14 69 L50 69 L48 88 Q32 96 16 88Z" fill="url(#toyotaGlass)" stroke="#cbd5e1" stroke-width="1.2"/><path d="M9 13 L17 8 L22 11 L18 18 L11 20Z M55 13 L47 8 L42 11 L46 18 L53 20Z" fill="#fef9c3" stroke="#fff" stroke-width="1"/><path d="M12 94 L23 97 L22 101 L13 99Z M52 94 L41 97 L42 101 L51 99Z" fill="#ef4444"/><path d="M25 7 L39 7" stroke="#475569" stroke-width="2" stroke-linecap="round"/><circle cx="32" cy="56" r="5" fill="#e2e8f0" stroke="#64748b"/><path d="M28 56h8 M32 52v8" stroke="#475569" stroke-width="1"/><path d="M15 40h34 M15 66h34" stroke="#64748b" stroke-width="1" opacity=".8"/></svg>';
     let car = {lng:BANGLADESH.center[0],lat:BANGLADESH.center[1],heading:0,speed:0};
-    const driveInput = {throttle:false, braking:false, left:false, right:false, handbrake:false, nitro:false}; let cameraFollow = true;
+    const driveInput = {throttle:false, braking:false, left:false, right:false, handbrake:false, nitro:false}; let cameraFollow = true;\n    let wheelSpin = 0;
     let sportMode = true, driftAngle = 0;
     const carMarker = new maplibregl.Marker({element:carElement,anchor:'center',rotationAlignment:'map'})
       .setLngLat([car.lng,car.lat]).addTo(map);
@@ -222,14 +222,20 @@
       const handbrake=driveInput.handbrake||keys.has(' ');
       const nitro=driveInput.nitro||keys.has('shift');
       const maxSpeed=sportMode?220:110;
-      if(go) car.speed=Math.min(maxSpeed,car.speed+(nitro?72:(sportMode?42:22))*dt);
-      else car.speed=Math.max(0,car.speed-(handbrake?22:4.5)*dt);
-      if(stop) car.speed=Math.max(0,car.speed-(handbrake?95:78)*dt);
+      // W accelerates forward. S brakes first, then selects reverse after stopping.
+      if(go) car.speed=Math.min(maxSpeed,Math.max(0,car.speed)+(nitro?72:(sportMode?42:22))*dt);
+      else if(!stop) car.speed += car.speed>0 ? -Math.min(car.speed,(handbrake?22:4.5)*dt) : Math.min(-car.speed,(handbrake?22:4.5)*dt);
+      if(stop) {
+        if(car.speed>1) car.speed=Math.max(0,car.speed-(handbrake?95:78)*dt);
+        else car.speed=Math.max(-35,car.speed-(sportMode?22:14)*dt);
+      }
       const direction=(steerR?1:0)-(steerL?1:0);
       const steeringGrip=handbrake?1.65:1;
-      if(car.speed>1) car.heading=(car.heading+direction*(sportMode?82:55)*dt*(0.25+car.speed/65)*steeringGrip)%360;
+      if(Math.abs(car.speed)>1) car.heading=(car.heading+direction*(sportMode?82:55)*dt*(0.25+Math.abs(car.speed)/65)*steeringGrip*(car.speed<0?-1:1))%360;
       driftAngle=handbrake&&car.speed>28&&direction!==0?Math.min(32,driftAngle+85*dt):Math.max(0,driftAngle-48*dt);
       const distance=car.speed/3.6*dt;
+      wheelSpin += distance/0.34;
+      spinningWheels.forEach(w=>{w.rotation.z=wheelSpin;});
       const rad=car.heading*Math.PI/180;
       const north=distance*Math.cos(rad), east=distance*Math.sin(rad);
       const nextLat = car.lat + north/111320;
@@ -240,9 +246,9 @@
       if (carMarker) carMarker.setLngLat([car.lng,car.lat]).setRotation(car.heading);
       if (threeCarLayer) map.triggerRepaint();
       speedDisplay.innerHTML=Math.round(car.speed)+' <small>km/h</small>';
-      const gear=Math.max(1,Math.min(6,Math.ceil(car.speed/36)));
+      const gear=car.speed< -0.5?'R':Math.max(1,Math.min(6,Math.ceil(car.speed/36)));
       document.getElementById('gear').textContent='GEAR '+gear+(nitro?' ⚡':'');
-      document.getElementById('driftStatus').textContent=driftAngle>2?'DRIFT!':(nitro?'BOOST ACTIVE':'READY TO DRIVE');
+      document.getElementById('driftStatus').textContent=driftAngle>2?'DRIFT!':(nitro?'BOOST ACTIVE':(car.speed< -0.5?'REVERSE':'READY TO DRIVE'));
       carElement.style.transform='rotate('+(car.heading+driftAngle*(direction||0))+'deg)';
       if(cameraFollow && map.isStyleLoaded()) map.jumpTo({center:[car.lng,car.lat],bearing:-car.heading,pitch:65});
       requestAnimationFrame(driveFrame);
