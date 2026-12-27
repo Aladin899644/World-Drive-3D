@@ -147,7 +147,6 @@
           camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix).multiply(model);
           this.renderer.resetState();
           this.renderer.render(scene,camera);
-          this.map.triggerRepaint();
         }
       };
       return layer;
